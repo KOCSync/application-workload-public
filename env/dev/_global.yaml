@@ -1,0 +1,47 @@
+# Cấu hình chung cho MỌI service ở môi trường dev.
+# Merge thứ tự: env/dev/_global.yaml → env/dev/<service>/values.yaml
+
+# Chỉ có 1 môi trường (dev). Mọi backend dùng chung host này, mỗi service 1 contextPath riêng:
+#   https://api-ko-sync.io.vn/<contextPath>/...   (vd identity-service → /identity)
+# Frontend (ko-sync-website) ghi đè domain = ko-sync.io.vn trong values.yaml riêng.
+# Đổi domain thì sửa cả dnsNames trong bootstrap/apps/gateway.yaml.
+domain: api-ko-sync.io.vn
+
+registry: ghcr.io/kocsync    # GHCR bắt buộc chữ thường
+
+# Package GHCR private → cần Secret docker-registry "ghcr-pull" trong TỪNG namespace dev-<service>
+# (tạo tay, không commit credential vào repo này).
+imagePullSecrets:
+  - ghcr-pull
+
+ingressClassName: traefik
+
+# Chỉ phục vụ HTTPS. Chứng chỉ chung của domain: bootstrap/apps/gateway.yaml (cert-manager → TLSStore Traefik).
+tls:
+  enabled: true
+
+# Middleware Traefik (chart/templates/middleware.yaml). Service ghi đè được trong values.yaml riêng.
+gateway:
+  rateLimit:
+    average: 20      # request/giây trung bình mỗi IP
+    burst: 50
+  corsOrigins:       # frontend gọi API từ domain khác → cần CORS
+    - https://ko-sync.io.vn
+
+# Biến môi trường chung cho mọi service (merge với env của từng service, service ghi đè được).
+# Tắt Swagger UI + /v3/api-docs: không để lộ toàn bộ danh sách API ra internet.
+env:
+  # Frontend https://ko-sync.io.vn gọi API khác domain → service tự kiểm tra CORS cũng phải cho phép origin này
+  CORS_ALLOWED_ORIGINS: "https://ko-sync.io.vn"
+  SPRINGDOC_API_DOCS_ENABLED: "false"
+  SPRINGDOC_SWAGGER_UI_ENABLED: "false"
+
+replicas: 1
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi

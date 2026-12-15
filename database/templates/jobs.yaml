@@ -1,0 +1,107 @@
+{{- /*
+Job là hook Sync của ArgoCD (BeforeHookCreation): MỖI lần app database sync (version đổi, RBAC/values
+đổi, hoặc sync lại sau khi lỗi) thì Job cũ bị xoá và chạy lại. Script idempotent nên chạy lại an toàn.
+Nhờ vậy sửa RBAC / cấu hình xong là Job tự chạy lại, không kẹt ở Job Failed cũ (backoffLimit đã hết).
+Hook không nằm trong trạng thái mong muốn → Job xong/lỗi không làm app OutOfSync, không bị tạo lại liên tục.
+Nhưng cũng vì vậy, chỉ đổi version thì app KHÔNG OutOfSync → versions.yaml (ConfigMap thường theo version)
+làm app OutOfSync mỗi lần CI bump version → auto-sync → hook chạy.
+Sync lỗi (Job Failed) → ArgoCD tự thử lại theo syncPolicy.retry (bootstrap/apps/database.yaml).
+Tên Job vẫn gắn version để log dễ đối chiếu với commit.
+
+sync-wave: tạo database (0) phải Completed thì mới chạy migration (1).
+Migration gắn cả configVersion để thêm database mới cũng chạy lại migration.
+
+Password: Job create-databases tự sinh và lưu ở Secret db-passwords (xem rbac.yaml),
+Job migrate chỉ mount Secret đó để đăng nhập.
+*/ -}}
+{{- $env := required "env là bắt buộc" .Values.env -}}
+{{- if or .Values.configVersion .Values.migrationVersion }}
+{{- $_ := required "postgres.host là bắt buộc (database/values.yaml)" .Values.postgres.host }}
+{{- end }}
+{{- $common := dict "env" $env "host" .Values.postgres.host "port" .Values.postgres.port -}}
+
+{{- define "database.env" -}}
+- name: ENV
+  value: {{ .env | quote }}
+- name: PGHOST
+  value: {{ .host | quote }}
+- name: PGPORT
+  value: {{ .port | quote }}
+{{- end -}}
+
+{{- define "database.pullSecrets" -}}
+{{- with .Values.imagePullSecrets }}
+imagePullSecrets:
+  {{- range . }}
+  - name: {{ . }}
+  {{- end }}
+{{- end }}
+{{- end -}}
+
+{{- if .Values.configVersion }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: create-databases-{{ .Values.configVersion | trunc 7 }}
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: terraform-platform
+      {{- include "database.pullSecrets" . | nindent 6 }}
+      containers:
+        - name: create-databases
+          image: "{{ .Values.registry }}/terraform-platform:{{ .Values.configVersion }}"
+          env:
+            {{- include "database.env" $common | nindent 12 }}
+          envFrom:
+            - secretRef:
+                name: postgres-admin
+          # List database lấy từ values của chart (databases-config.yaml), không dùng file baked trong image
+          volumeMounts:
+            - name: databases-config
+              mountPath: /config
+              readOnly: true
+      volumes:
+        - name: databases-config
+          configMap:
+            name: databases-config
+{{- end }}
+
+{{- if .Values.migrationVersion }}
+{{- $migrationRegistry := .Values.migrationRegistry | default .Values.registry }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate-{{ .Values.migrationVersion | trunc 7 }}-{{ .Values.configVersion | default "none" | trunc 7 }}-{{ $migrationRegistry | sha256sum | trunc 8 }}
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      {{- include "database.pullSecrets" . | nindent 6 }}
+      containers:
+        - name: migrate
+          image: "{{ $migrationRegistry }}/database-migration:{{ .Values.migrationVersion }}"
+          env:
+            {{- include "database.env" $common | nindent 12 }}
+          volumeMounts:
+            - name: db-passwords
+              mountPath: /secrets/db-passwords
+              readOnly: true
+      volumes:
+        - name: db-passwords
+          secret:
+            secretName: db-passwords
+{{- end }}

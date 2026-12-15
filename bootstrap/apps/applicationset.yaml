@@ -1,0 +1,60 @@
+# ArgoCD ApplicationSet — sinh 1 Application "<env>-<service>" (vd: dev-business-service)
+# cho mỗi env/dev/<service>/values.yaml tìm thấy (hiện chỉ có 1 môi trường: dev).
+#
+# Chỉ CÓ 1 chart Helm dùng chung (chart/) cho MỌI service, MỌI env — không
+# duplicate template nữa. Tên service không nằm trong Chart.yaml, mà được
+# ApplicationSet truyền vào qua helm parameter "nameOverride" (lấy từ tên
+# thư mục values.yaml khớp được).
+# Repo service (business-service, content-service, ...) chỉ còn code; image build bằng Dockerfile chung trong ci-workflows.
+#
+# KHÔNG apply tay file này: Application "root" (bootstrap/root.yaml) theo dõi
+# thư mục bootstrap/apps/ và tự apply/cập nhật nó mỗi khi push lên main.
+#
+# repoURL dùng SSH: ArgoCD cần SSH credential cho git@github.com:KOCSync.
+
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: application-workload
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: &repo git@github.com:KOCSync/application-workload.git
+        revision: &rev main
+        files:
+          - path: "env/dev/*/values.yaml"
+  template:
+    metadata:
+      # segments[1] = tên env (dev), segments[2] = tên service
+      name: "{{index .path.segments 1}}-{{index .path.segments 2}}"
+    spec:
+      project: workload
+      # 2 "sources" trỏ CÙNG 1 repo: 1 lấy chart chung tại chart/, 1 chỉ
+      # dùng làm $values để trỏ tới _global.yaml + values.yaml của service.
+      sources:
+        - repoURL: *repo
+          targetRevision: *rev
+          path: chart
+          helm:
+            ignoreMissingValueFiles: true
+            valueFiles:
+              - $values/env/{{index .path.segments 1}}/_global.yaml
+              - $values/env/{{index .path.segments 1}}/{{index .path.segments 2}}/values.yaml
+            parameters:
+              - name: nameOverride
+                value: "{{index .path.segments 2}}"
+        - repoURL: *repo
+          targetRevision: *rev
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{index .path.segments 1}}-{{index .path.segments 2}}"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

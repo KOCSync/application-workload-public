@@ -1,0 +1,26 @@
+# Mặc định của chart — env/<env>/_kafka.yaml ghi đè.
+
+image: apache/kafka:3.9.1   # image chính thức Apache (miễn phí), KRaft
+
+# Cố định để broker giữ đúng dữ liệu cũ khi pod khởi động lại (đổi = phải xoá PVC).
+# Sinh giá trị mới: docker run --rm apache/kafka:3.9.1 /opt/kafka/bin/kafka-storage.sh random-uuid
+clusterId: "kS9vQx2pTq6mN3bW8cJrLg"
+
+storage:
+  size: 5Gi
+  storageClassName: local-path   # mặc định của k3s
+
+heapOpts: "-Xms256m -Xmx512m"
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+
+# Topic: để broker tự tạo khi producer/consumer gọi lần đầu (1 broker → partition 1, replica 1).
+autoCreateTopics: true
+numPartitions: 1
+logRetentionHours: 168   # 7 ngày

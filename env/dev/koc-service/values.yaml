@@ -1,0 +1,47 @@
+# Giá trị riêng cho koc-service ở môi trường dev.
+# Merge sau: env/dev/_global.yaml (global) → (file này)
+
+registry: ghcr.io/kocsync
+version: "97d6ba7c8f0225c6e2e043e16db8ed61c2917e73"   # full commit SHA hoặc git tag của koc-service — CI tự ghi sau lần build đầu
+
+port: 8080   # application.yml đặt 8087 → ép về 8080 bằng SERVER_PORT bên dưới
+
+# Service khác trong cluster: http://<service>.dev-<service>.svc.cluster.local/<contextPath>
+# (Service port 80 → container 8080; app phục vụ dưới context path nên base URL kèm path).
+env:
+  SERVER_PORT: "8080"
+  TIKTOK_VERIFIED_MEDIA_PREFIX: "https://ko-sync.io.vn/content/api/v1/tiktok-media/"
+  # Kafka chung (chart kafka/, namespace dev-kafka — xem env/dev/_kafka.yaml)
+  KAFKA_BOOTSTRAP_SERVERS: "kafka.dev-kafka.svc.cluster.local:9092"
+  # koc đọc SPRING_DATASOURCE_*; Secret db-credentials (Job terraform-platform) có DB_URL/DB_USERNAME/DB_PASSWORD
+  # → Spring tự thay ${...} bằng biến môi trường tương ứng.
+  SPRING_DATASOURCE_URL: "${DB_URL}"
+  SPRING_DATASOURCE_USERNAME: "${DB_USERNAME}"
+  SPRING_DATASOURCE_PASSWORD: "${DB_PASSWORD}"
+  JWK_SET_URI: "http://identity-service.dev-identity-service.svc.cluster.local/identity/.well-known/jwks.json"
+  IDENTITY_SERVICE_URL: "http://identity-service.dev-identity-service.svc.cluster.local/identity"   # gắn koc_profile_id sau khi tạo hồ sơ
+  KYC_BASE_URL: "http://kyc-service.dev-kyc-service.svc.cluster.local/kyc"            # kyc-service chưa có trong services.yaml
+  CONTENT_BASE_URL: "http://content-service.dev-content-service.svc.cluster.local/content"
+  # OAuth: nền tảng redirect trình duyệt về đây (phải khai đúng URL này trong app TikTok/Facebook/Instagram)
+  TIKTOK_REDIRECT_URI: "https://api-ko-sync.io.vn/koc/api/v1/social-accounts/oauth/callback"
+  FACEBOOK_REDIRECT_URI: "https://api-ko-sync.io.vn/koc/api/v1/social-accounts/oauth/callback"
+  INSTAGRAM_REDIRECT_URI: "https://api-ko-sync.io.vn/koc/api/v1/social-accounts/oauth/callback"
+  OAUTH_FRONTEND_URL: "https://ko-sync.io.vn"
+
+# Merge only after verified database backups and the KOC migration rollout.
+containerEnv:
+  YOUTUBE_PUBLISHING_ENABLED: "true"
+  YOUTUBE_UPLOAD_DAILY_LIMIT: "90"
+  YOUTUBE_KOC_UPLOAD_DAILY_LIMIT: "10"
+  YOUTUBE_READ_DAILY_LIMIT: "9000"
+
+envFromSecrets:
+  - db-credentials   # DB_URL / DB_USERNAME / DB_PASSWORD — Job terraform-platform tự tạo
+  # koc-secrets — tạo tay trên VPS, xem HUONG-DAN-TRIEN-KHAI-K8S.md mục "Secret của service":
+  #   PII_ENCRYPTION_KEY, OAUTH_TOKEN_KEY, KYC_DOCUMENT_HMAC_KEY  (bắt buộc — thiếu thì app không khởi động)
+  #   KOC_INTERNAL_SECRET, IDENTITY_INTERNAL_SECRET, ... (bắt buộc; mọi *_INTERNAL_SECRET cùng 1 giá trị — script tự đồng bộ)
+  #   KYC_INTERNAL_SECRET, CONTENT_INTERNAL_SECRET, TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET, ... (khi dùng tới)
+  - koc-secrets
+
+# Path riêng trên domain chung (_global.yaml) — chart đặt luôn SERVER_SERVLET_CONTEXT_PATH=/koc
+contextPath: /koc

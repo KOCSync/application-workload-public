@@ -1,0 +1,33 @@
+# Giá trị riêng cho notification-service ở môi trường dev.
+# Merge sau: env/dev/_global.yaml (global) → (file này)
+
+version: "30b0e6962443707c7229137b8358e51fa04b088c"   # full commit SHA hoặc git tag của notification-service — CI tự ghi sau lần build đầu
+
+port: 8080   # application.yml đặt 8089 → ép về 8080 bằng SERVER_PORT bên dưới (chuẩn chart: probes tcpSocket theo port này)
+
+# LIQUIBASE_ENABLED KHÔNG set — mặc định false: schema do Job database-migration
+# chạy (changelog/notification/ trong repo database-migration).
+# Kafka: consumer topic business.profile.reviewed vẫn TẮT (PROFILE_REVIEW_KAFKA_ENABLED mặc định false) —
+# đường chính hiện tại là REST từ business-service. Chuyển sang Kafka: bật PROFILE_REVIEW_KAFKA_ENABLED="true"
+# ở đây VÀ đặt PROFILE_REVIEW_REST_ENABLED="false" bên business-service (bật cả hai = email gửi 2 lần).
+env:
+  SERVER_PORT: "8080"
+  FIREBASE_ENABLED: "true"
+  EMAIL_ENABLED: "true"
+  # Kafka chung (chart kafka/, namespace dev-kafka — xem env/dev/_kafka.yaml)
+  KAFKA_BOOTSTRAP_SERVERS: "kafka.dev-kafka.svc.cluster.local:9092"
+  JWK_SET_URI: "http://identity-service.dev-identity-service.svc.cluster.local/identity/.well-known/jwks.json"
+
+envFromSecrets:
+  - db-credentials     # DB_URL / DB_USERNAME / DB_PASSWORD — Job terraform-platform tự tạo
+  # notification-secrets — tạo tay trên VPS qua bootstrap/create-service-secrets.sh (mục
+  # "internal secret" đã liệt kê sẵn dev-notification-service/notification-secrets):
+  #   NOTIFICATION_INTERNAL_SECRET (bắt buộc, >= 16 ký tự)
+  #   FIREBASE_CREDENTIALS_JSON (toàn bộ service account JSON — 1 dòng, không xuống dòng)
+  #   EMAIL_USERNAME, EMAIL_PASSWORD (Gmail app password nếu dùng Gmail SMTP)
+  - notification-secrets
+
+# Path riêng trên domain chung (_global.yaml) — chart đặt luôn SERVER_SERVLET_CONTEXT_PATH=/notification
+contextPath: /notification
+
+registry: ghcr.io/kocsync

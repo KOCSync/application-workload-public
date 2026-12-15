@@ -1,0 +1,38 @@
+# Giá trị riêng cho business-service ở môi trường dev.
+# Merge sau: env/dev/_global.yaml (global) → (file này)
+
+registry: ghcr.io/kocsync
+version: "807b38054677f5e6d34c811bdd0b6b1b3a5d4eb2"   # full commit SHA hoặc git tag của business-service — CI tự ghi sau lần build đầu
+
+port: 8080   # application.yml đặt 8086 → ép về 8080 bằng SERVER_PORT bên dưới
+
+# Service khác trong cluster: http://<service>.dev-<service>.svc.cluster.local/<contextPath>
+env:
+  SERVER_PORT: "8080"
+  # Kafka chung (chart kafka/, namespace dev-kafka — xem env/dev/_kafka.yaml)
+  KAFKA_BOOTSTRAP_SERVERS: "kafka.dev-kafka.svc.cluster.local:9092"
+  # business đọc SPRING_DATASOURCE_*; Secret db-credentials có DB_URL/DB_USERNAME/DB_PASSWORD
+  SPRING_DATASOURCE_URL: "${DB_URL}"
+  SPRING_DATASOURCE_USERNAME: "${DB_USERNAME}"
+  SPRING_DATASOURCE_PASSWORD: "${DB_PASSWORD}"
+  JWK_SET_URI: "http://identity-service.dev-identity-service.svc.cluster.local/identity/.well-known/jwks.json"
+  IDENTITY_SERVICE_URL: "http://identity-service.dev-identity-service.svc.cluster.local/identity"
+  KOC_SERVICE_URL: "http://koc-service.dev-koc-service.svc.cluster.local/koc"
+  NOTIFICATION_SERVICE_URL: "http://notification-service.dev-notification-service.svc.cluster.local/notification"
+  # Giấy chứng nhận nộp / thay file qua upload-service (UPLOAD_INTERNAL_SECRET nằm trong business-secrets)
+  UPLOAD_BASE_URL: "http://upload-service.dev-upload-service.svc.cluster.local/upload"
+  # Giấy chứng nhận: chưa có S3 → lưu file trong pod (MẤT khi pod restart — chỉ dùng cho dev)
+  STORAGE_TYPE: "local"
+  STORAGE_BASE_PATH: "/tmp/certificates"
+  STORAGE_PUBLIC_BASE_URL: "https://api-ko-sync.io.vn/business"
+
+envFromSecrets:
+  - db-credentials      # DB_URL / DB_USERNAME / DB_PASSWORD — Job terraform-platform tự tạo
+  # business-secrets — tạo tay trên VPS, xem HUONG-DAN-TRIEN-KHAI-K8S.md mục "Secret của service":
+  #   BUSINESS_INTERNAL_SECRET (bắt buộc, >= 16 ký tự), STORAGE_SIGNED_URL_SECRET,
+  #   KOC_INTERNAL_SECRET (CÙNG giá trị với koc-secrets), IDENTITY_INTERNAL_SECRET, NOTIFICATION_INTERNAL_SECRET,
+  #   UPLOAD_INTERNAL_SECRET (create-service-secrets.sh tự đồng bộ với upload-secrets)
+  - business-secrets
+
+# Path riêng trên domain chung (_global.yaml) — chart đặt luôn SERVER_SERVLET_CONTEXT_PATH=/business
+contextPath: /business

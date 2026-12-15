@@ -1,0 +1,33 @@
+# Giá trị riêng cho campaign-service ở môi trường dev.
+# Merge sau: env/dev/_global.yaml (global) → (file này)
+
+registry: ghcr.io/kocsync
+version: "cec344cc46e0f3b92ba763c612cfa742a1cffca7"   # full commit SHA hoặc git tag của campaign-service — CI tự ghi sau lần build đầu
+
+port: 8080
+
+env:
+  # JWKS của identity-service qua mạng nội bộ cluster (không đi gateway), nhớ context path /identity
+  JWT_JWK_SET_URI: "http://identity-service.dev-identity-service.svc.cluster.local/identity/.well-known/jwks.json"
+  JWT_ISSUER: "identity-service"
+  IDENTITY_SERVICE_URL: "http://identity-service.dev-identity-service.svc.cluster.local/identity"
+  NOTIFICATION_SERVICE_URL: "http://notification-service.dev-notification-service.svc.cluster.local/notification"
+  CONTENT_SERVICE_URL: "http://content-service.dev-content-service.svc.cluster.local/content"
+  # Điều kiện onboarding (FC5, BR-0.1) — để trống = campaign BỎ QUA kiểm tra. Bật khi business-service /
+  # koc-service đã chạy: bỏ comment 2 dòng dưới + "campaign-secrets" ở envFromSecrets
+  # (chạy bootstrap/create-service-secrets.sh trước để có Secret campaign-secrets).
+  # BUSINESS_SERVICE_URL: "http://business-service.dev-business-service.svc.cluster.local/business"
+  # KOC_SERVICE_URL: "http://koc-service.dev-koc-service.svc.cluster.local/koc"
+
+envFromSecrets:
+  - db-credentials      # DB_URL / DB_USERNAME / DB_PASSWORD — Job terraform-platform tự tạo
+  # - campaign-secrets  # BUSINESS_INTERNAL_SECRET, KOC_INTERNAL_SECRET — bootstrap/create-service-secrets.sh
+
+# AI chấm điểm KOC (VPS riêng): Secret ai-scoring-secrets = AI_SCORING_URL + AI_SCORING_API_KEY.
+# Chưa tạo Secret → API chấm điểm trả AI_NOT_CONFIGURED, pod vẫn chạy. Tạo/sửa Secret xong phải restart pod.
+optionalEnvFromSecrets:
+  - ai-scoring-secrets
+  - campaign-secrets
+
+# Path riêng trên domain chung (_global.yaml) — chart đặt luôn SERVER_SERVLET_CONTEXT_PATH=/campaign
+contextPath: /campaign

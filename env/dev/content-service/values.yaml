@@ -1,0 +1,49 @@
+# Gia tri rieng cho content-service o moi truong dev.
+# Merge sau: env/dev/_global.yaml (global) → (file nay)
+
+version: "156086e763fd4c8cc645cbf383deae135f824ba3"   # CI tu ghi sau lan build dau
+
+port: 8080
+
+# Schema do app tu migrate (LIQUIBASE_ENABLED default true).
+# Khi co database-migration/changelog/content/ -> set LIQUIBASE_ENABLED: "false".
+env:
+  SERVER_PORT: "8080"
+  TIKTOK_MEDIA_PUBLIC_PREFIX: "https://ko-sync.io.vn/content/api/v1/tiktok-media/"
+  JWK_SET_URI: "http://identity-service.dev-identity-service.svc.cluster.local/identity/.well-known/jwks.json"
+  KOC_BASE_URL: "http://koc-service.dev-koc-service.svc.cluster.local/koc"
+  CAMPAIGN_BASE_URL: "http://campaign-service.dev-campaign-service.svc.cluster.local/campaign"
+  # Retention Kafka listener TAT mac dinh (cluster chua co Kafka). Khi co Kafka,
+  # set APP_RETENTION_KAFKA_LISTENER_ENABLED=true.
+  APP_RETENTION_KAFKA_LISTENER_ENABLED: "false"
+  # Storage local (khong PVC) -- du lieu mat khi pod restart.
+  STORAGE_TYPE: "local"
+  STORAGE_BASE_PATH: "/data/content-videos"
+  # ClamAV chua deploy trong cluster.
+  CLAMAV_ENABLED: "false"
+  UPLOAD_BASE_URL: "http://upload-service.dev-upload-service.svc.cluster.local/upload"
+  # KOC thay tệp bản nháp → outbox → Kafka upload.file-replaced → upload-service xoá tệp cũ
+  # (Kafka chung, chart kafka/, namespace dev-kafka — xem env/dev/_kafka.yaml)
+  KAFKA_BOOTSTRAP_SERVERS: "kafka.dev-kafka.svc.cluster.local:9092"
+  APP_FILE_REPLACED_OUTBOX_ENABLED: "true"
+
+# Merge after backups, KOC migration and compatible service images are ready.
+# Upload-state encryption reuses the existing Secret TIKTOK_MEDIA_SIGNING_KEY
+# with a separate purpose; optionally set YOUTUBE_UPLOAD_STATE_KEY in the Secret.
+containerEnv:
+  YOUTUBE_PUBLISHING_ENABLED: "true"
+  YOUTUBE_WORKER_DELAY_MS: "5000"
+
+envFromSecrets:
+  - db-credentials     # DB_URL / DB_USERNAME / DB_PASSWORD
+  - content-secrets    # CONTENT_INTERNAL_SECRET, CONTENT_WEBHOOK_MASTER_KEY, KOC_INTERNAL_SECRET, UPLOAD_INTERNAL_SECRET
+
+# AI cham diem KOC (VPS rieng): Secret ai-scoring-secrets = AI_SCORING_URL + AI_SCORING_API_KEY.
+# Chua tao Secret -> job day du lieu sang AI tu tat, pod van chay. Tao/sua Secret xong phai restart pod.
+optionalEnvFromSecrets:
+  - ai-scoring-secrets
+
+contextPath: /content
+tiktokMediaHost: ko-sync.io.vn
+
+registry: ghcr.io/kocsync

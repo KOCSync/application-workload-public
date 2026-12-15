@@ -1,0 +1,36 @@
+# Gateway dùng chung: 1 chứng chỉ cho cả 2 domain (frontend + API) + đặt làm chứng chỉ mặc định của Traefik.
+# Được Application "root" tự apply (xem bootstrap/root.yaml).
+#
+# Backend dùng chung host API (env/<env>/_global.yaml → domain), phân biệt bằng contextPath;
+# frontend chiếm cả host riêng (env/<env>/ko-sync-website/values.yaml → domain, contextPath "/").
+# Ingress của service bật TLS nhưng không khai secretName → Traefik dùng TLSStore "default" bên dưới.
+# Nhờ vậy chỉ xin 1 chứng chỉ cho cả domain (không phải mỗi service 1 cert trùng host → chạm rate limit).
+#
+# Cần có sẵn trên cluster (Phần A của hướng dẫn VPS): cert-manager + ClusterIssuer letsencrypt-staging/prod,
+# Traefik redirect entrypoint web → websecure.
+# Mọi dnsNames phải trỏ DNS đúng về VPS TRƯỚC khi push — 1 tên lỗi là cả chứng chỉ không cấp được.
+# Đổi dnsNames/issuer thì cert-manager tự xin lại, không cần xoá Secret.
+
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: platform-tls
+  namespace: kube-system
+spec:
+  secretName: platform-tls
+  issuerRef:
+    kind: ClusterIssuer
+    name: letsencrypt-prod
+  dnsNames:
+    - ko-sync.io.vn       # frontend = domain trong env/dev/ko-sync-website/values.yaml
+    - api-ko-sync.io.vn   # backend  = domain trong env/dev/_global.yaml
+---
+# Traefik chỉ dùng TLSStore tên "default"; Secret phải cùng namespace với TLSStore.
+apiVersion: traefik.io/v1alpha1
+kind: TLSStore
+metadata:
+  name: default
+  namespace: kube-system
+spec:
+  defaultCertificate:
+    secretName: platform-tls

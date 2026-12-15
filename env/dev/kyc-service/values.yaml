@@ -1,0 +1,29 @@
+# Gia tri rieng cho kyc-service o moi truong dev.
+# Merge sau: env/dev/_global.yaml (global) + (file nay)
+
+version: "64c04894d675e328cfd74b164058d8d0fb0518a0"
+port: 8080
+env:
+  SERVER_PORT: "8080"
+  JWK_SET_URI: "http://identity-service.dev-identity-service.svc.cluster.local/identity/.well-known/jwks.json"
+  KOC_BASE_URL: "http://koc-service.dev-koc-service.svc.cluster.local/koc"
+  DIDIT_BASE_URL: "https://verification.didit.me"
+
+# Public hosted-flow settings. Explicit container env triggers a rollout and avoids
+# stale envFrom values disabling the flow. Credentials stay in kyc-secrets below.
+containerEnv:
+  DIDIT_HOSTED_ENABLED: "true"
+  DIDIT_ENVIRONMENT: "sandbox"
+  # Demo policy: only an approved, bound Sandbox session grants KYC eligibility.
+  # Set false after the demo; original Sandbox evidence remains in PostgreSQL.
+  DIDIT_ALLOW_SANDBOX_APPROVAL: "true"
+  DIDIT_APPLICATION_ID: "f9133edf-74d5-4c54-95c0-34be0eb86539"
+  DIDIT_WORKFLOW_ID: "1ac183c1-2275-41f6-8c3f-3f48c8e8b31e"
+  DIDIT_CALLBACK_URL: "https://ko-sync.io.vn/kyc/complete"
+
+envFromSecrets:
+  - db-credentials
+  - kyc-secrets
+contextPath: /kyc
+
+registry: ghcr.io/kocsync

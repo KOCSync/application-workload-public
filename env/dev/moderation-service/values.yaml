@@ -1,0 +1,24 @@
+# Giá trị riêng cho moderation-service ở môi trường dev.
+# Merge sau: env/dev/_global.yaml (global) → (file này)
+
+version: "5a4e326cc497d478f23306822633b1007ea4a256"   # full commit SHA — CI tự ghi sau lần build đầu
+
+port: 8080   # application.yml đặt 8085 → ép về 8080 bằng SERVER_PORT (chuẩn chart: probes tcpSocket theo port này)
+
+# LIQUIBASE_ENABLED KHÔNG set — mặc định false: schema do Job database-migration
+# chạy (changelog/moderation/ trong repo database-migration).
+env:
+  SERVER_PORT: "8080"
+  JWK_SET_URI: "http://identity-service.dev-identity-service.svc.cluster.local/identity/.well-known/jwks.json"
+  KOC_SERVICE_URL: "http://koc-service.dev-koc-service.svc.cluster.local/koc"
+  IDENTITY_SERVICE_URL: "http://identity-service.dev-identity-service.svc.cluster.local/identity"
+  BUSINESS_SERVICE_URL: "http://business-service.dev-business-service.svc.cluster.local/business"
+
+envFromSecrets:
+  - db-credentials     # DB_URL / DB_USERNAME / DB_PASSWORD — Job terraform-platform tự tạo
+  - moderation-secrets # Khóa moderation và khóa tra cứu KOC, identity, business từ bootstrap.
+
+# Path riêng trên domain chung (_global.yaml) — chart đặt luôn SERVER_SERVLET_CONTEXT_PATH=/moderation
+contextPath: /moderation
+
+registry: ghcr.io/kocsync

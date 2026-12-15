@@ -1,0 +1,74 @@
+{{- $name := .Values.nameOverride | default .Chart.Name -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    app: {{ $name }}
+spec:
+  replicas: {{ .Values.replicas | default 1 }}
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: "{{ .Values.registry }}/{{ $name }}:{{ .Values.version }}"
+          ports:
+            - name: http
+              containerPort: {{ .Values.port }}
+          {{- with .Values.containerEnv }}
+          env:
+            {{- range $key, $value := . }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+          {{- end }}
+          envFrom:
+            - configMapRef:
+                name: {{ $name }}-env
+            {{- range .Values.envFromSecrets }}
+            - secretRef:
+                name: {{ . }}
+            {{- end }}
+            {{- /* Secret chưa tạo thì pod vẫn chạy (tính năng phụ thuộc secret tự tắt), vd ai-scoring-secrets */}}
+            {{- range .Values.optionalEnvFromSecrets }}
+            - secretRef:
+                name: {{ . }}
+                optional: true
+            {{- end }}
+          {{- /*
+          startupProbe chặn liveness/readiness cho tới khi app mở port → app khởi động chậm (Spring Boot ~50s)
+          không bị liveness kill. Mặc định tối đa 5s x 36 = 180s; service cần lâu hơn thì ghi đè
+          probes.startup.failureThreshold trong values.yaml.
+          */}}
+          {{- $probes := .Values.probes | default dict }}
+          {{- $startup := $probes.startup | default dict }}
+          startupProbe:
+            tcpSocket:
+              port: {{ .Values.port }}
+            periodSeconds: {{ $startup.periodSeconds | default 5 }}
+            failureThreshold: {{ $startup.failureThreshold | default 36 }}
+          readinessProbe:
+            tcpSocket:
+              port: {{ .Values.port }}
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: {{ .Values.port }}
+            periodSeconds: 10
+            failureThreshold: 3
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}

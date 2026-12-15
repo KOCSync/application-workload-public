@@ -1,0 +1,74 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["version", "registry", "port"],
+  "properties": {
+    "nameOverride": { "type": "string", "description": "Tên service — ApplicationSet tự truyền vào, không cần khai trong values.yaml" },
+    "version": { "type": "string", "description": "Commit SHA hoặc git tag dùng làm image tag" },
+    "registry": { "type": "string" },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Tên Secret kiểu docker-registry (phải tồn tại sẵn trong namespace của service) để kéo image private"
+    },
+    "port": { "type": "integer" },
+    "replicas": { "type": "integer", "default": 1 },
+    "env": { "type": "object" },
+    "containerEnv": {
+      "type": "object",
+      "additionalProperties": { "type": "string" },
+      "description": "Explicit nonsecret container settings; override envFrom and trigger a pod rollout when changed"
+    },
+    "envFromSecrets": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Secret có sẵn trong namespace của service, nạp toàn bộ key làm env (vd db-credentials do Job terraform-platform tạo)"
+    },
+    "probes": {
+      "type": "object",
+      "properties": {
+        "startup": {
+          "type": "object",
+          "properties": {
+            "periodSeconds": { "type": "integer", "minimum": 1, "default": 5 },
+            "failureThreshold": { "type": "integer", "minimum": 1, "default": 36 }
+          },
+          "description": "startupProbe (tcpSocket port): tối đa periodSeconds x failureThreshold giây để app mở port; trong lúc đó liveness/readiness chưa chạy"
+        }
+      }
+    },
+    "ingressClassName": { "type": "string", "default": "traefik", "description": "IngressClass của ingress controller trong cluster" },
+    "domain": { "type": "string", "description": "Host dùng chung cho mọi service trong env (env/<env>/_global.yaml)" },
+    "contextPath": {
+      "type": "string",
+      "pattern": "^/([a-z0-9][a-z0-9-]*)?$",
+      "description": "Path riêng của service trên domain (vd /identity); \"/\" = cả domain (frontend). Bỏ trống = không tạo Ingress"
+    },
+    "contextPathEnv": {
+      "type": "string",
+      "default": "SERVER_SERVLET_CONTEXT_PATH",
+      "description": "Biến môi trường chart đặt = contextPath để app tự phục vụ dưới path đó (mặc định cho Spring Boot)"
+    },
+    "tls": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean", "description": "Chỉ phục vụ HTTPS (entrypoint websecure, cert chung của domain)" }
+      }
+    },
+    "gateway": {
+      "type": "object",
+      "properties": {
+        "rateLimit": {
+          "type": "object",
+          "properties": {
+            "average": { "type": "integer" },
+            "burst": { "type": "integer" }
+          }
+        },
+        "corsOrigins": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "resources": { "type": "object" }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: service
+description: Helm chart dùng chung cho MỌI service trong application-workload
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

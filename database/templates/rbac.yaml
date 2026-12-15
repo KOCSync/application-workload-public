@@ -1,0 +1,110 @@
+{{- /*
+Quyền cho Job create-databases (ServiceAccount terraform-platform):
+  - namespace của Job: tạo/đọc/sửa Secret "db-passwords" (nơi lưu password random).
+  - toàn cluster: đọc/tạo namespace.
+  - CHỈ trong từng namespace <env>-<service> của .Values.databases (mục có `service`): tạo Secret
+    (server-side apply lần đầu = create; RBAC không giới hạn được "create" theo tên) và get/patch đúng
+    tên db-credentials. Không cấp "create" secret toàn cluster (tránh tạo Secret token của ServiceAccount khác).
+Tên cluster-scoped gắn env để database của các env (dev-database, ...) không giành nhau.
+sync-wave -1: có quyền trước khi Job (wave 0) chạy.
+*/ -}}
+{{- $env := required "env là bắt buộc" .Values.env -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: terraform-platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: terraform-platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [db-passwords]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: terraform-platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: terraform-platform
+subjects:
+  - kind: ServiceAccount
+    name: terraform-platform
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $env }}-terraform-platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $env }}-terraform-platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $env }}-terraform-platform
+subjects:
+  - kind: ServiceAccount
+    name: terraform-platform
+    namespace: {{ .Release.Namespace }}
+---
+# Quyền ghi db-credentials — chỉ dùng qua RoleBinding trong từng namespace service bên dưới
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $env }}-terraform-platform-credentials
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [db-credentials]
+    verbs: [get, patch]
+{{- range .Values.databases }}
+{{- if .service }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: terraform-platform-credentials
+  namespace: {{ $env }}-{{ .service }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  # Namespace do app của service tạo (ApplicationSet CreateNamespace=true) — service phải có trong services.yaml
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $env }}-terraform-platform-credentials
+subjects:
+  - kind: ServiceAccount
+    name: terraform-platform
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}

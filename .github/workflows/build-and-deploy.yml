@@ -1,0 +1,139 @@
+# Reusable workflow — repo service (business-service, content-service, ...) gọi vào đây.
+#
+# Luồng: build image (tag = commit SHA) → push GHCR → ghi version vào
+# env/<env>/<service>/values.yaml của application-workload → ArgoCD tự sync.
+#
+# Repo service chỉ cần file .github/workflows/deploy.yml:
+#
+#   on:
+#     push:
+#       branches: [main]
+#   jobs:
+#     deploy:
+#       uses: KOCSync/application-workload/.github/workflows/build-and-deploy.yml@main
+#       permissions:
+#         contents: read
+#         packages: write
+#       secrets:
+#         WORKLOAD_DEPLOY_KEY: ${{ secrets.WORKLOAD_DEPLOY_KEY }}
+
+name: build-and-deploy
+
+on:
+  workflow_call:
+    inputs:
+      service:
+        description: Tên service (mặc định = tên repo gọi vào)
+        type: string
+        default: ""
+      environment:
+        description: Môi trường cần cập nhật version
+        type: string
+        default: dev
+      context:
+        description: Docker build context
+        type: string
+        default: .
+      dockerfile:
+        description: Đường dẫn Dockerfile
+        type: string
+        default: Dockerfile
+      values_file:
+        description: File cần ghi version (mặc định env/<environment>/<service>/values.yaml)
+        type: string
+        default: ""
+      version_key:
+        description: Key (cú pháp yq) trong values_file để ghi version
+        type: string
+        default: .version
+    secrets:
+      WORKLOAD_DEPLOY_KEY:
+        description: SSH private key có quyền ghi vào application-workload
+        required: true
+
+concurrency:
+  group: deploy-${{ inputs.environment }}-${{ inputs.service || github.event.repository.name }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      SERVICE: ${{ inputs.service || github.event.repository.name }}
+      ENVIRONMENT: ${{ inputs.environment }}
+      VERSION: ${{ github.sha }}
+      VALUES_FILE: ${{ inputs.values_file }}
+      VERSION_KEY: ${{ inputs.version_key }}
+    steps:
+      - name: Checkout service
+        uses: actions/checkout@v4
+        with:
+          path: service
+
+      - name: Checkout application-workload
+        uses: actions/checkout@v4
+        with:
+          repository: KOCSync/application-workload
+          ref: main
+          ssh-key: ${{ secrets.WORKLOAD_DEPLOY_KEY }}
+          path: workload
+
+      - name: Validate service
+        working-directory: workload
+        run: |
+          # values_file tuỳ chỉnh (vd terraform-platform) → không phải service trong services.yaml
+          if [ -z "$VALUES_FILE" ]; then
+            yq -e ".services[] | select(. == \"$SERVICE\")" services.yaml > /dev/null \
+              || { echo "::error::$SERVICE không có trong services.yaml"; exit 1; }
+            VALUES_FILE="env/$ENVIRONMENT/$SERVICE/values.yaml"
+          fi
+          test -f "$VALUES_FILE" || { echo "::error::Thiếu $VALUES_FILE"; exit 1; }
+          echo "VALUES_FILE=$VALUES_FILE" >> "$GITHUB_ENV"
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$SERVICE" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & push image
+        uses: docker/build-push-action@v6
+        with:
+          context: service/${{ inputs.context }}
+          file: service/${{ inputs.dockerfile }}
+          push: true
+          tags: ${{ env.IMAGE }}:${{ env.VERSION }}
+          cache-from: type=gha,scope=${{ env.SERVICE }}
+          cache-to: type=gha,mode=max,scope=${{ env.SERVICE }}
+
+      - name: Update version in application-workload
+        working-directory: workload
+        run: |
+          file="$VALUES_FILE"
+          registry_key='.registry'
+          if [ "$VERSION_KEY" = '.migrationVersion' ]; then
+            registry_key='.migrationRegistry'
+          fi
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+
+          # Nhiều service có thể push cùng lúc → rebase + retry.
+          for i in 1 2 3 4 5; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            IMAGE_REGISTRY="${IMAGE%/*}" yq -i "$registry_key = strenv(IMAGE_REGISTRY) | $VERSION_KEY = strenv(VERSION)" "$file"
+            if git diff --quiet; then
+              echo "Version đã là $VERSION, bỏ qua."
+              exit 0
+            fi
+            git commit -qam "deploy($ENVIRONMENT): $SERVICE ${VERSION::7}"
+            git push -q origin HEAD:main && exit 0
+            sleep $((i * 3))
+          done
+          echo "::error::Push vào application-workload thất bại sau 5 lần thử"
+          exit 1

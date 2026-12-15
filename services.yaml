@@ -1,0 +1,17 @@
+# Danh sách service hợp lệ trong application-workload.
+# Đây là nguồn duy nhất định nghĩa 1 service "tồn tại" trong hệ thống.
+# Thêm service mới = thêm tên vào đây trước, rồi tạo charts/<service>/ + environments/<env>/<service>/.
+# CI (Giai đoạn 2) sẽ đối chiếu charts/* và environments/*/* với danh sách này.
+
+services:
+  - business-service
+  - content-service
+  - analytics-service
+  - campaign-service
+  - koc-service
+  - moderation-service
+  - payment-service
+  - upload-service
+  - notification-service
+  - identity-service
+  - ko-sync-website      # frontend (CI: ci-workflows/frontend-ci.yml)

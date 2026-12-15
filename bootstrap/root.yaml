@@ -1,0 +1,30 @@
+# Application gốc (app of apps) — apply tay DUY NHẤT 1 lần vào cluster:
+#
+#   kubectl apply -n argocd -f bootstrap/root.yaml
+# Với cluster đang chạy, đăng ký quyền đọc cho repo SSH bên dưới rồi apply lại
+# file này khi URL repo thay đổi. Root quản lý bootstrap/apps, không tự cập nhật chính nó.
+#   argocd repo add git@github.com:KOCSync/application-workload.git --ssh-private-key-path /path/to/deploy-key
+#
+# Sau đó ArgoCD tự đồng bộ mọi manifest trong bootstrap/apps/ (ApplicationSet,
+# AppProject, ...). Sửa/thêm file ở đó chỉ cần push lên main.
+#
+# Không gắn finalizer: lỡ xoá root thì các ApplicationSet/app con vẫn giữ nguyên.
+
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:KOCSync/application-workload.git
+    targetRevision: main
+    path: bootstrap/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

@@ -1,0 +1,71 @@
+{{- /*
+Backend dùng chung host .Values.domain (_global.yaml), phân biệt bằng contextPath:
+  https://<domain><contextPath>/...  →  Service <name>  (path giữ nguyên, app tự có context path)
+Frontend ghi đè domain riêng + contextPath "/" (Prefix "/" có độ ưu tiên thấp nhất trên cùng host).
+TLS: dùng chứng chỉ chung của domain (TLSStore "default" của Traefik — bootstrap/apps/gateway.yaml),
+nên Ingress không khai secretName/cert-manager. HTTP → HTTPS redirect cấu hình ở entrypoint Traefik.
+*/ -}}
+{{- $name := .Values.nameOverride | default .Chart.Name -}}
+{{- if .Values.contextPath }}
+{{- $ns := .Release.Namespace -}}
+{{- $tls := .Values.tls | default dict -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  annotations:
+    {{- if $tls.enabled }}
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    {{- else }}
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    {{- end }}
+    # Middleware trong middleware.yaml — thứ tự: headers/CORS → rate limit
+    traefik.ingress.kubernetes.io/router.middlewares: >-
+      {{ $ns }}-{{ $name }}-headers@kubernetescrd,{{ $ns }}-{{ $name }}-ratelimit@kubernetescrd
+spec:
+  ingressClassName: {{ .Values.ingressClassName | default "traefik" }}
+  rules:
+    - host: {{ required "domain là bắt buộc khi có contextPath (env/<env>/_global.yaml)" .Values.domain }}
+      http:
+        paths:
+          - path: {{ .Values.contextPath }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  number: 80
+{{- if ne .Values.contextPath "/" }}
+---
+{{- /*
+Chặn endpoint nội bộ <contextPath>/api/v1/internal/** từ internet (service gọi nhau qua Service trong cluster).
+Path dài hơn → Traefik ưu tiên route này hơn route chính; middleware deny trả 403 cho mọi IP.
+*/}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}-internal-deny
+  annotations:
+    {{- if $tls.enabled }}
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    {{- else }}
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    {{- end }}
+    traefik.ingress.kubernetes.io/router.middlewares: {{ $ns }}-{{ $name }}-deny@kubernetescrd
+spec:
+  ingressClassName: {{ .Values.ingressClassName | default "traefik" }}
+  rules:
+    - host: {{ .Values.domain }}
+      http:
+        paths:
+          - path: {{ .Values.contextPath }}/api/v1/internal
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  number: 80
+{{- end }}
+{{- end }}

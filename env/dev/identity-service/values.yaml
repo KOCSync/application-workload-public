@@ -1,0 +1,18 @@
+# Giá trị riêng cho identity-service ở môi trường dev.
+# Merge sau: env/dev/_global.yaml (global) → (file này)
+
+version: "e6d6ec5da23f0063a8129f5165d325d852881581"   # full commit SHA hoặc git tag của identity-service — pin sau khi build image lần đầu (Giai đoạn 1)
+
+port: 8080
+
+# Schema do Job database-migration chạy (changelog/identity/) — service giữ LIQUIBASE_ENABLED=false mặc định.
+env: {}
+
+envFromSecrets:
+  - db-credentials      # DB_URL / DB_USERNAME / DB_PASSWORD — Job terraform-platform tự tạo
+  - identity-secrets    # JWT_PRIVATE_KEY / JWT_PUBLIC_KEY / BOOTSTRAP_ADMIN_* — tạo tay trên VPS
+
+# Path riêng trên domain chung (_global.yaml) — chart đặt luôn SERVER_SERVLET_CONTEXT_PATH=/identity
+contextPath: /identity
+
+registry: ghcr.io/kocsync
