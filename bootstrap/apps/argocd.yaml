@@ -1,0 +1,41 @@
+# UI ArgoCD qua gateway: https://api-ko-sync.io.vn/argocd
+# Được Application "root" tự apply (xem bootstrap/root.yaml).
+#
+# Cần làm 1 lần trên VPS (ArgoCD cài bằng install.yaml, không do repo này quản lý) — xem
+# HUONG-DAN-TRIEN-KHAI-K8S.md mục A4.1:
+#   - argocd-cmd-params-cm: server.insecure=true (TLS kết thúc ở Traefik),
+#     server.rootpath=/argocd, server.basehref=/argocd
+#   - restart deploy/argocd-server
+#
+# Path giữ nguyên (không strip) vì argocd-server tự phục vụ dưới /argocd.
+# TLS: chứng chỉ chung platform-tls (TLSStore "default", bootstrap/apps/gateway.yaml) — host đã có trong dnsNames.
+# CLI: argocd login api-ko-sync.io.vn --grpc-web-root-path argocd
+#
+# Chỉ IP trong Middleware argocd-allowlist được vào (IP khác nhận 403).
+# Middleware đó KHÔNG nằm trong git (không lộ IP) — tạo tay trên VPS, xem hướng dẫn A4.1.
+# Chưa tạo thì Traefik bỏ route này → /argocd trả 404 (đóng mặc định, không mở cho ai).
+# Cần Traefik giữ IP thật của client (externalTrafficPolicy: Local — hướng dẫn A9.1);
+# chưa có thì Traefik thấy IP nội bộ → mọi request đều 403.
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: argocd-server
+  namespace: argocd
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.middlewares: argocd-argocd-allowlist@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: api-ko-sync.io.vn   # = domain trong env/dev/_global.yaml
+      http:
+        paths:
+          - path: /argocd
+            pathType: Prefix
+            backend:
+              service:
+                name: argocd-server
+                port:
+                  number: 80

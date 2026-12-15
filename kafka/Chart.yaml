@@ -1,0 +1,6 @@
+apiVersion: v2
+name: kafka
+description: Kafka 1 node (KRaft, không ZooKeeper) cho 1 env — chỉ trong cluster, không mở ra internet
+type: application
+version: 0.1.0
+appVersion: "3.9.1"

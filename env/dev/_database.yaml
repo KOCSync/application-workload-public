@@ -1,0 +1,9 @@
+# Chart database/ cho môi trường dev → namespace dev-database, database <name>_dev.
+# configVersion / migrationVersion do CI của repo terraform-platform / database-migration tự ghi.
+
+env: dev
+configVersion: "60913ed075b0052fc845a1f1734d5017fc56b13c"
+migrationRegistry: ghcr.io/kocsync
+migrationVersion: "2a0980cc33392ba1408b63410257c9cf0ad809d7"
+
+registry: ghcr.io/kocsync

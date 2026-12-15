@@ -1,0 +1,16 @@
+# Giá trị riêng cho frontend ko-sync-website ở môi trường dev.
+# Merge sau: env/dev/_global.yaml (global) → (file này)
+
+registry: ghcr.io/kocsync
+version: "346702c0dce6ae03bf7af84cb7e8428969021d2b"   # full commit SHA của ko-sync-website — CI (frontend-ci.yml) tự ghi khi bật deploy
+
+port: 8080        # nginx-unprivileged trong image của frontend-ci.yml
+
+env: {}
+
+# Frontend chiếm cả domain riêng, không dùng chung host API
+domain: ko-sync.io.vn
+contextPath: /
+
+gateway:
+  corsOrigins: []   # trang tĩnh cùng origin, không cần CORS

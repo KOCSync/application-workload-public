@@ -1,0 +1,41 @@
+# Giá trị riêng cho payment-service ở môi trường dev.
+# Merge sau: env/dev/_global.yaml (global) → (file này)
+
+version: "08a698cf466438728a84b59bf60e2ff6467706d1"   # CI payment-service tự ghi commit SHA sau lần build đầu trên main
+
+port: 8080   # application.yml đặt 8089 → ép về 8080 bằng SERVER_PORT bên dưới
+
+# Schema do Job database-migration chạy (changelog/payment/) → app chỉ validate (LIQUIBASE_ENABLED mặc định false).
+env:
+  SERVER_PORT: "8080"
+  JWK_SET_URI: "http://identity-service.dev-identity-service.svc.cluster.local/identity/.well-known/jwks.json"
+  # PayOS chuyển trình duyệt về frontend sau khi thanh toán / huỷ (frontend gọi POST /payments/{id}/sync)
+  PAYMENT_RETURN_URL: "https://ko-sync.io.vn/business/payments/result"
+  PAYMENT_CANCEL_URL: "https://ko-sync.io.vn/business/payments/result"
+  PAYMENT_LINK_TTL: "15m"
+  # Webhook khai ở my.payos.vn: https://api-ko-sync.io.vn/payment/api/v1/payments/webhook/payos
+  # Invoice chiến dịch: PayOS chuyển về trang chiến dịch ({campaignId} do app thay)
+  CAMPAIGN_INVOICE_RETURN_URL: "https://ko-sync.io.vn/business/campaigns/{campaignId}"
+  # Thanh toán theo chiến dịch: đọc campaign / lời mời / task bằng JWT của business
+  CAMPAIGN_BASE_URL: "http://campaign-service.dev-campaign-service.svc.cluster.local/campaign"
+  # Tài khoản nhận tiền của KOC (API nội bộ, KOC_INTERNAL_SECRET trong payment-secrets)
+  KOC_BASE_URL: "http://koc-service.dev-koc-service.svc.cluster.local/koc"
+
+envFromSecrets:
+  - db-credentials    # DB_URL / DB_USERNAME / DB_PASSWORD — Job create-databases tạo (database payment)
+  # payment-secrets — bootstrap/create-service-secrets.sh tạo trên VPS:
+  #   PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY (bên thứ ba, truyền tay — thiếu thì app không khởi động)
+  #   PAYMENT_INTERNAL_SECRET, KOC_INTERNAL_SECRET (internal secret chung, script tự đồng bộ)
+  - payment-secrets
+
+# Kênh CHI hộ PayOS (tuỳ chọn). Secret payout-secrets = PAYOS_PAYOUT_CLIENT_ID / API_KEY / CHECKSUM_KEY
+# (+ PAYOUT_INTERNAL_SECRET nếu cho service khác gọi /internal/payouts). Chưa có Secret → chi hộ tắt, nhận tiền vẫn chạy.
+# Đủ 3 key hoặc không key nào (thiếu 1-2 key → app dừng lúc khởi động). Tạo/sửa xong phải restart pod.
+# IP ra ngoài của VPS BE phải có trong "Quản lý IP" của kênh chuyển tiền trên my.payos.vn.
+optionalEnvFromSecrets:
+  - payout-secrets
+
+# Path riêng trên domain chung (_global.yaml) — chart đặt luôn SERVER_SERVLET_CONTEXT_PATH=/payment
+contextPath: /payment
+
+registry: ghcr.io/kocsync

@@ -1,0 +1,27 @@
+# Giá trị riêng cho analytics-service ở môi trường dev.
+# Merge sau: env/dev/_global.yaml (global) → (file này)
+
+version: "9df2e7b4400c3f3726165d6aa7944e8f97a59cbc"   # CI analytics-service tự ghi commit SHA sau lần build đầu trên main
+
+port: 8080   # application.yml đặt 8093 → ép về 8080 bằng SERVER_PORT bên dưới
+
+# Không dùng DB: mỗi lần gọi gom số từ campaign-service (JWT người xem) + payment-service (secret nội bộ).
+env:
+  SERVER_PORT: "8080"
+  JWK_SET_URI: "http://identity-service.dev-identity-service.svc.cluster.local/identity/.well-known/jwks.json"
+  CAMPAIGN_BASE_URL: "http://campaign-service.dev-campaign-service.svc.cluster.local/campaign"
+  PAYMENT_BASE_URL: "http://payment-service.dev-payment-service.svc.cluster.local/payment"
+
+containerEnv:
+  CONTENT_BASE_URL: "http://content-service.dev-content-service.svc.cluster.local/content"
+
+envFromSecrets:
+  # analytics-secrets — bootstrap/create-service-secrets.sh tạo trên VPS:
+  #   PAYMENT_INTERNAL_SECRET (internal secret chung, script tự đồng bộ với payment-secrets)
+  - analytics-secrets
+
+# Path riêng trên domain chung (_global.yaml) — chart đặt luôn SERVER_SERVLET_CONTEXT_PATH=/analytics
+# Trình duyệt gọi https://api-ko-sync.io.vn/analytics/api/v1/business/me/overview
+contextPath: /analytics
+
+registry: ghcr.io/kocsync

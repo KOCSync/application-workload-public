@@ -1,0 +1,59 @@
+# Giá trị mặc định cho chart database. Theo từng env: env/<env>/_database.yaml
+#
+# Secret DUY NHẤT phải tạo tay trong namespace <env>-database (KHÔNG commit vào git):
+#   postgres-admin : PGUSER, PGPASSWORD  — tài khoản admin Postgres (tạo role/database)
+#
+# Job create-databases tự quản lý (không tạo tay, không cần biết giá trị):
+#   <env>-database/db-passwords     : <name>: <password random>  — nguồn password, Job migrate dùng
+#   <env>-<service>/db-credentials  : DB_URL, DB_USERNAME, DB_PASSWORD, ... — workload envFrom
+# Xoá db-passwords = sinh password mới cho mọi database ở lần chạy sau (phải restart workload).
+
+env: ""                 # vd dev — quyết định hậu tố tên database: <name>_<env>
+configVersion: ""       # tag image terraform-platform   (CI tự ghi); trống = chưa chạy Job
+migrationVersion: ""    # tag image database-migration (CI tự ghi); trống = chưa chạy Job
+
+registry: ghcr.io/kocsync
+migrationRegistry: ""   # mặc định dùng registry chung của chart
+
+# Package GHCR private → Secret "ghcr-pull" trong namespace <env>-database
+# (bootstrap/create-pull-secrets.sh tạo cùng các namespace service).
+imagePullSecrets:
+  - ghcr-pull
+
+postgres:
+  host: "api-ko-sync.io.vn" # = chính VPS (Postgres chạy trên host, pg_hba cho phép pod 10.42.0.0/16); không ghi IP vào git
+  port: 5432
+
+# DANH SÁCH DATABASE DUY NHẤT cho cluster — thêm service mới chỉ sửa ở đây. Chart dùng list này cho cả 3 việc:
+#   1. ConfigMap databases-config → mount vào Job create-databases tại /config/databases.yaml
+#      (ghi đè file baked trong image terraform-platform) → tạo role + database <name>_<env>,
+#      sinh password vào Secret db-passwords (key = name).
+#   2. RoleBinding terraform-platform-credentials trong namespace <env>-<service> của mục có `service`
+#      → Job được ghi Secret db-credentials ở đó (thiếu = HTTP 403).
+#   3. Job migrate chạy changelog/<name>/ bằng password db-passwords/<name>.
+# name   : chữ thường, số, "_" và bắt đầu bằng chữ cái (= thư mục changelog/<name>/ của database-migration).
+# service: tên app trong env/<env>/<service>/ — namespace <env>-<service> phải tồn tại (app của service tạo).
+# terraform-platform/postgres/databases.yaml giờ chỉ dùng cho CI của repo đó (xem HUONG-DAN-TRIEN-KHAI-K8S.md).
+databases:
+  - name: business
+    service: business-service
+  - name: content
+    service: content-service
+  - name: analytics
+    service: analytics-service
+  - name: campaign
+    service: campaign-service
+  - name: koc
+    service: koc-service
+  - name: moderation
+    service: moderation-service
+  - name: payment
+    service: payment-service
+  - name: upload
+    service: upload-service
+  - name: notification
+    service: notification-service
+  - name: identity
+    service: identity-service
+  - name: kyc
+    service: kyc-service

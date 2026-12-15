@@ -1,0 +1,17 @@
+{{- /*
+Resource THƯỜNG (không phải hook) chứa version của 2 image Job.
+
+Job create-databases / migrate là hook Sync (jobs.yaml). ArgoCD KHÔNG tính hook khi so diff, nên nếu chỉ
+version đổi thì app vẫn "Synced" → auto-sync không tạo operation → hook không bao giờ chạy.
+ConfigMap này đổi theo configVersion / migrationVersion → app OutOfSync → auto-sync → chạy lại 2 hook.
+databasesChecksum đổi khi sửa .Values.databases → Job create-databases + migrate cũng chạy lại.
+Không gắn annotation hook cho ConfigMap này.
+*/ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: database-versions
+data:
+  configVersion: {{ .Values.configVersion | quote }}
+  migrationVersion: {{ .Values.migrationVersion | quote }}
+  databasesChecksum: {{ .Values.databases | toYaml | sha256sum | trunc 12 | quote }}

@@ -1,0 +1,16 @@
+{{- $name := .Values.nameOverride | default .Chart.Name -}}
+{{- $env := .Values.env | default dict -}}
+{{- $ctxEnv := .Values.contextPathEnv | default "SERVER_SERVLET_CONTEXT_PATH" -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-env
+data:
+  {{- /* Context path: app tự phục vụ dưới contextPath, Ingress chuyển nguyên path (không strip).
+         contextPath "/" (frontend chiếm cả domain) thì không cần biến này. */}}
+  {{- if and .Values.contextPath (ne .Values.contextPath "/") (not (hasKey $env $ctxEnv)) }}
+  {{ $ctxEnv }}: {{ .Values.contextPath | quote }}
+  {{- end }}
+  {{- range $k, $v := $env }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}

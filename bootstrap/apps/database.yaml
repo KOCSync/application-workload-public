@@ -1,0 +1,47 @@
+# ArgoCD ApplicationSet — sinh "dev-database" từ chart database/ (thêm env = thêm 1 phần tử list).
+# Mỗi app chạy Job tạo database + Job Liquibase vào Postgres trên VPS.
+# Được Application "root" tự apply (xem bootstrap/root.yaml).
+
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: database
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - list:
+        elements:
+          - env: dev
+  template:
+    metadata:
+      name: "{{.env}}-database"
+    spec:
+      project: default
+      sources:
+        - repoURL: git@github.com:KOCSync/application-workload.git
+          targetRevision: main
+          path: database
+          helm:
+            valueFiles:
+              - $values/env/{{.env}}/_database.yaml
+        - repoURL: git@github.com:KOCSync/application-workload.git
+          targetRevision: main
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{.env}}-database"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+        # Job (hook) lỗi → sync lỗi → tự thử lại, vd chờ Secret postgres-admin / RBAC vừa được tạo
+        retry:
+          limit: 5
+          backoff:
+            duration: 30s
+            factor: 2
+            maxDuration: 5m

@@ -1,0 +1,49 @@
+{{- /*
+Middleware Traefik riêng cho từng service (cùng namespace với service → không cần
+bật allowCrossNamespace). Ingress gắn theo thứ tự: headers → ratelimit.
+*/ -}}
+{{- $name := .Values.nameOverride | default .Chart.Name -}}
+{{- if .Values.contextPath }}
+{{- $gw := .Values.gateway | default dict -}}
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $name }}-headers
+spec:
+  headers:
+    stsSeconds: 31536000
+    stsIncludeSubdomains: true
+    contentTypeNosniff: true
+    frameDeny: true
+    referrerPolicy: strict-origin-when-cross-origin
+    {{- with $gw.corsOrigins }}
+    accessControlAllowOriginList:
+      {{- toYaml . | nindent 6 }}
+    accessControlAllowMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+    accessControlAllowHeaders: [Authorization, Content-Type]
+    accessControlMaxAge: 600
+    addVaryHeader: true
+    {{- end }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $name }}-ratelimit
+spec:
+  rateLimit:
+    average: {{ dig "rateLimit" "average" 20 $gw }}
+    burst: {{ dig "rateLimit" "burst" 50 $gw }}
+    period: 1s
+{{- if ne .Values.contextPath "/" }}
+---
+# Từ chối mọi IP (chỉ 127.0.0.1 — không client internet nào khớp) → 403. Dùng cho route internal-deny.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $name }}-deny
+spec:
+  ipAllowList:
+    sourceRange:
+      - 127.0.0.1/32
+{{- end }}
+{{- end }}

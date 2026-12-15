@@ -1,0 +1,20 @@
+{{- /*
+databases.yaml cho Job create-databases (mount tại /config, ghi đè file baked trong image terraform-platform).
+Cùng nguồn .Values.databases với RoleBinding ở rbac.yaml → thêm service chỉ sửa values.yaml.
+sync-wave -1: có trước khi Job (hook wave 0) chạy.
+*/ -}}
+{{- $names := list -}}
+{{- range .Values.databases }}
+{{- $_ := required "databases[].name là bắt buộc" .name }}
+{{- if has .name $names }}{{ fail (printf "databases: name %q khai báo lặp" .name) }}{{ end }}
+{{- $names = append $names .name }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: databases-config
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+data:
+  databases.yaml: |
+    {{- dict "databases" .Values.databases | toYaml | nindent 4 }}

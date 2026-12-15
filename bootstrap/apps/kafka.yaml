@@ -1,0 +1,40 @@
+# ArgoCD ApplicationSet — sinh "dev-kafka" từ chart kafka/ (thêm env = thêm 1 phần tử list).
+# Kafka 1 node KRaft, chỉ trong cluster: kafka.<env>-kafka.svc.cluster.local:9092
+# Được Application "root" tự apply (xem bootstrap/root.yaml).
+
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: kafka
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - list:
+        elements:
+          - env: dev
+  template:
+    metadata:
+      name: "{{.env}}-kafka"
+    spec:
+      project: default
+      sources:
+        - repoURL: git@github.com:KOCSync/application-workload.git
+          targetRevision: main
+          path: kafka
+          helm:
+            valueFiles:
+              - $values/env/{{.env}}/_kafka.yaml
+        - repoURL: git@github.com:KOCSync/application-workload.git
+          targetRevision: main
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{.env}}-kafka"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

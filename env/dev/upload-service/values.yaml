@@ -1,0 +1,33 @@
+# Giá trị riêng cho upload-service ở môi trường dev.
+# Merge sau: env/dev/_global.yaml (global) → (file này)
+
+version: "e6f2e7658fa31854414b0c302cfa1ff007b14734"   # CI upload-service tự ghi commit SHA sau lần build đầu trên main
+
+port: 8080   # application.yml đặt 8091 → ép về 8080 bằng SERVER_PORT bên dưới
+
+# Schema do Job database-migration chạy (changelog/upload/) → app chỉ validate (LIQUIBASE_ENABLED mặc định false).
+env:
+  SERVER_PORT: "8080"
+  JWK_SET_URI: "http://identity-service.dev-identity-service.svc.cluster.local/identity/.well-known/jwks.json"
+  # Thư mục trên Cloudinary: ko-sync/dev/drafts/<fileId>, ko-sync/dev/certificates/<fileId>
+  UPLOAD_FOLDER_PREFIX: "ko-sync/dev"
+  # Gói Cloudinary Free: video tối đa 100 MB / file. Lên gói Plus thì nâng tới 200MB cho khớp content-service.
+  UPLOAD_DRAFT_MAX_BYTES: "100MB"
+  UPLOAD_CERTIFICATE_MAX_BYTES: "5MB"
+  # Event upload.file-replaced (business-service thay file giấy chứng nhận) → xoá file cũ trên Cloudinary
+  KAFKA_BOOTSTRAP_SERVERS: "kafka.dev-kafka.svc.cluster.local:9092"
+  UPLOAD_FILE_REPLACED_LISTENER_ENABLED: "true"
+
+envFromSecrets:
+  - db-credentials    # DB_URL / DB_USERNAME / DB_PASSWORD — Job create-databases tạo (database upload)
+  # upload-secrets — bootstrap/create-service-secrets.sh tạo trên VPS:
+  #   CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET (bên thứ ba, truyền tay —
+  #     thiếu thì service vẫn chạy nhưng API upload trả 503)
+  #   UPLOAD_INTERNAL_SECRET (internal secret chung, script tự đồng bộ)
+  - upload-secrets
+
+# Path riêng trên domain chung (_global.yaml) — chart đặt luôn SERVER_SERVLET_CONTEXT_PATH=/upload
+# Trình duyệt gọi https://api-ko-sync.io.vn/upload/api/v1/uploads; /upload/api/v1/internal/** bị chặn từ internet.
+contextPath: /upload
+
+registry: ghcr.io/kocsync

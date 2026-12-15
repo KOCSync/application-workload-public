@@ -1,0 +1,5 @@
+apiVersion: v2
+name: database
+description: Job tạo database (terraform-platform) + chạy Liquibase (database-migration) cho 1 env
+type: application
+version: 0.1.0

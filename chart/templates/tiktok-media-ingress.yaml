@@ -1,0 +1,28 @@
+{{- if .Values.tiktokMediaHost }}
+{{- $name := .Values.nameOverride | default .Chart.Name }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}-tiktok-media
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    # The path contains a short-lived bearer capability. Do not log or trace it.
+    traefik.ingress.kubernetes.io/router.observability.accesslogs: "false"
+    traefik.ingress.kubernetes.io/router.observability.tracing: "false"
+spec:
+  ingressClassName: {{ .Values.ingressClassName | default "traefik" }}
+  rules:
+    {{- range list .Values.tiktokMediaHost .Values.domain }}
+    - host: {{ . | quote }}
+      http:
+        paths:
+          - path: /content/api/v1/tiktok-media
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  number: 80
+    {{- end }}
+{{- end }}

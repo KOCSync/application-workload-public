@@ -1,0 +1,16 @@
+# Kafka cho môi trường dev → namespace dev-kafka (chart kafka/, app ArgoCD "dev-kafka").
+# Service khác kết nối: KAFKA_BOOTSTRAP_SERVERS = kafka.dev-kafka.svc.cluster.local:9092
+# Ghi đè giá trị mặc định trong kafka/values.yaml.
+
+storage:
+  size: 5Gi
+
+heapOpts: "-Xms256m -Xmx512m"
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
